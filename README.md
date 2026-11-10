@@ -40,6 +40,16 @@ MyActionHub/
 
 設定ファイルは `~/Library/Application Support/MyActionHub/config.json` に保存される。
 
+## アプリアイコン
+
+アイコンはコードから生成している。PNG を直接加工せず、デザインを変えるときは
+[scripts/generate-app-icon.swift](scripts/generate-app-icon.swift) 冒頭の `DesignSpec` を編集して
+生成し直す。
+
+```bash
+swift scripts/generate-app-icon.swift MyActionHub/Resources/Assets.xcassets/AppIcon.appiconset
+```
+
 ## トラブルシューティング
 
 ### OS アップデート後に一部機能だけ動かなくなった

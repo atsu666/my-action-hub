@@ -41,6 +41,8 @@ targets:
       base:
         PRODUCT_NAME: MyActionHub
         PRODUCT_BUNDLE_IDENTIFIER: com.appleple.myactionhub
+        # アイコンの PNG は scripts/generate-app-icon.swift で生成する(直接加工しない)。
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: MyActionHub/Info.plist
         CODE_SIGN_ENTITLEMENTS: MyActionHub/MyActionHub.entitlements
         SWIFT_OBJC_BRIDGING_HEADER: MyActionHub/MultitouchSupport-Bridging-Header.h
