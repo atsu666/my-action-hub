@@ -69,6 +69,11 @@ final class BindingEngine {
         store.$config
             .map(\.bindings)
             .removeDuplicates(by: Self.bindingsEqual)
+            // `@Published` の購読は現在値を即座に流すため、init の明示的な sync と
+            // 合わせて起動時に2回同期されてしまう。2回目は全解除→再登録なので
+            // ホットキーが一瞬失われる区間が生まれる。初回だけ捨てる。
+            // (removeDuplicates の後に置くこと。前に置くと直後の同値が素通りする)
+            .dropFirst()
             .sink { [weak self] bindings in
                 self?.sync(with: bindings)
             }
@@ -83,6 +88,9 @@ final class BindingEngine {
             if l.id != r.id { return false }
             if l.isEnabled != r.isEnabled { return false }
             if l.trigger.canonicalKey != r.trigger.canonicalKey { return false }
+            // Action も見ないと、設定画面で Action だけ変更したときに
+            // 再同期が走らず、古い Action が実行され続ける。
+            if l.action != r.action { return false }
         }
         return true
     }

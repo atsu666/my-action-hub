@@ -53,7 +53,9 @@ final class HotkeyMonitor {
 
         refs[id] = ref
         handlers[sequence] = handler
-        log.debug("Hotkey 登録: \(spec.displayName, privacy: .public)")
+        // info レベルで残す: debug はディスクに保存されないため、
+        // 「ホットキーが効かない」という事後の問い合わせを `log show` で追えない。
+        log.info("Hotkey 登録: \(spec.displayName, privacy: .public)")
         return true
     }
 
@@ -65,6 +67,8 @@ final class HotkeyMonitor {
     }
 
     func unregisterAll() {
+        guard !refs.isEmpty else { return }
+        log.info("Hotkey 全解除: \(self.refs.count, privacy: .public) 件")
         for ref in refs.values {
             UnregisterEventHotKey(ref)
         }
