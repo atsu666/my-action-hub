@@ -88,13 +88,18 @@ final class ModifierTapDetector {
     fileprivate func handle(type: CGEventType, event: CGEvent) {
         switch type {
         case .keyDown:
+            // 自アプリが送出した「かな」キーで、次の ⌘ タップを無効化しない
+            guard event.getIntegerValueField(.eventSourceUnixProcessID) != Int64(getpid()) else { return }
             handleKeyDown()
         case .flagsChanged:
             let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
-            handleFlagsChanged(keyCode: keyCode)
+            handleFlagsChanged(keyCode: keyCode, flags: event.flags)
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             // システムがタップを一時的に無効化することがある(高負荷時 / 長時間アイドル後など)。
             // ハンドラを軽量化してもゼロにはならないため、再有効化のみ静かに行う。
+            // 無効化中のイベントは届かないので、判定途中の ⌘ タップは破棄する。
+            leftCmd = ModState()
+            rightCmd = ModState()
             if let tap = eventTap {
                 CGEvent.tapEnable(tap: tap, enable: true)
                 log.debug("Tap re-enabled")
@@ -110,14 +115,14 @@ final class ModifierTapDetector {
         rightCmd.polluted = true
     }
 
-    private func handleFlagsChanged(keyCode: Int) {
+    private func handleFlagsChanged(keyCode: Int, flags: CGEventFlags) {
         let now = CFAbsoluteTimeGetCurrent()
 
         switch keyCode {
         case kVK_Command:
-            updateCommandState(now: now, isLeft: true)
+            updateCommandState(now: now, isLeft: true, isDown: Self.isCommandDown(flags, isLeft: true))
         case kVK_RightCommand:
-            updateCommandState(now: now, isLeft: false)
+            updateCommandState(now: now, isLeft: false, isDown: Self.isCommandDown(flags, isLeft: false))
         case kVK_Shift, kVK_RightShift,
              kVK_Option, kVK_RightOption,
              kVK_Control, kVK_RightControl,
@@ -134,30 +139,44 @@ final class ModifierTapDetector {
         }
     }
 
-    private func updateCommandState(now: CFAbsoluteTime, isLeft: Bool) {
+    /// flagsChanged イベントのフラグから、左/右 ⌘ が押されているかを返す。
+    ///
+    /// 押下/離鍵を前回状態の反転で推測すると、イベントを1つ取りこぼしただけで
+    /// 以降の判定が逆転し、2回押さないと発火しなくなる。
+    private static func isCommandDown(_ flags: CGEventFlags, isLeft: Bool) -> Bool {
+        guard flags.contains(.maskCommand) else { return false }
+        // IOLLEvent.h の NX_DEVICELCMDKEYMASK / NX_DEVICERCMDKEYMASK
+        let leftMask: UInt64 = 0x08
+        let rightMask: UInt64 = 0x10
+        // 左右の情報を持たない合成イベントは、⌘ フラグだけで判断する
+        guard flags.rawValue & (leftMask | rightMask) != 0 else { return true }
+        return flags.rawValue & (isLeft ? leftMask : rightMask) != 0
+    }
+
+    private func updateCommandState(now: CFAbsoluteTime, isLeft: Bool, isDown: Bool) {
         if isLeft {
-            updateOne(state: &leftCmd, now: now, fire: onLeftCommandTap, other: &rightCmd)
+            updateOne(state: &leftCmd, isDown: isDown, now: now, fire: onLeftCommandTap, other: &rightCmd)
         } else {
-            updateOne(state: &rightCmd, now: now, fire: onRightCommandTap, other: &leftCmd)
+            updateOne(state: &rightCmd, isDown: isDown, now: now, fire: onRightCommandTap, other: &leftCmd)
         }
     }
 
     private func updateOne(
         state: inout ModState,
+        isDown: Bool,
         now: CFAbsoluteTime,
         fire: Handler?,
         other: inout ModState
     ) {
-        if state.pressedAt == nil {
-            // 押下
+        if isDown {
+            // 押下(前回の離鍵を取りこぼしていても、ここから数え直す)
             state.pressedAt = now
             state.polluted = false
             if other.pressedAt != nil {
                 other.polluted = true
             }
-        } else {
+        } else if let pressedAt = state.pressedAt {
             // 離鍵 → 単独タップ判定
-            let pressedAt = state.pressedAt!
             let elapsed = now - pressedAt
             state.pressedAt = nil
             if !state.polluted && elapsed <= tapThresholdSeconds {

@@ -18,7 +18,7 @@ _Avoid_: IME切替機能、Modifier IME、左右コマンド機能
 _Avoid_: Cmdタップ、修飾キー単押し
 
 **Input Source**:
-macOSが管理する入力ソース(`TISInputSource`)。ABC(英数)とHiragana(かな)など。IME Switcherは `TISSelectInputSource()` で直接選択する。
+macOSが管理する入力ソース(`TISInputSource`)。ABC(英数)とHiragana(かな)など。IME Switcherは、ABCは `TISSelectInputSource()` で直接選択し、Hiraganaは「かな」キーの送出で切り替える(`TISSelectInputSource()` では日本語IMEへの切替が入力中のアプリに反映されないことがあるため)。
 _Avoid_: IME、変換モード、言語
 
 ### 機能B: ジェスチャー/ショートカット関連

@@ -2,7 +2,13 @@ import Foundation
 import Carbon
 import os.log
 
-/// `TISSelectInputSource` で macOS の入力ソースを切り替えるラッパー。
+/// macOS の入力ソースを切り替えるラッパー。
+///
+/// - ABC 系: `TISSelectInputSource` で直接選択する。
+/// - Hiragana 系: JIS キーボードの「かな」キーを送出する。
+///   `TISSelectInputSource` で日本語 IME を選ぶと、メニューバーの表示だけが変わり、
+///   入力中のアプリには反映されないことがある(macOS の既知の問題)ため。
+///   US 配列でも有効。イベント送出の権限が無いときだけ `TISSelectInputSource` を使う。
 ///
 /// IME Switcher が呼ぶ「ABC 系」「Hiragana 系」の代表的な ID を
 /// 候補リストとして持ち、有効化済みの中から最初に見つかったものを選ぶ。
@@ -28,6 +34,8 @@ enum InputSource {
     ]
 
     static func select(_ target: Action.InputSourceTarget) {
+        if target == .hiragana, postKanaKey() { return }
+
         let candidates: [String]
         switch target {
         case .ascii:    candidates = asciiCandidates
@@ -43,6 +51,28 @@ enum InputSource {
         if status != noErr {
             log.error("TISSelectInputSource 失敗: status=\(status, privacy: .public)")
         }
+    }
+
+    /// 「かな」キーの押下→離鍵を送出する。送出できなければ false。
+    private static func postKanaKey() -> Bool {
+        guard CGPreflightPostEventAccess() else {
+            log.error("イベント送出の権限(アクセシビリティ)が無いため TISSelectInputSource で切り替えます")
+            return false
+        }
+        let keyCode = CGKeyCode(kVK_JIS_Kana)
+        guard
+            let down = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true),
+            let up = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: false)
+        else {
+            log.error("かなキーの CGEvent 生成に失敗")
+            return false
+        }
+        // 直前の ⌘ が残って ⌘+かな と解釈されないよう、修飾を明示的に外す
+        down.flags = []
+        up.flags = []
+        down.post(tap: .cghidEventTap)
+        up.post(tap: .cghidEventTap)
+        return true
     }
 
     private static func findEnabled(matching candidateIDs: [String]) -> TISInputSource? {
